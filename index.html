@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>线条大师</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "微软雅黑", sans-serif;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #f0f0f0;
+            overflow: hidden;
+            touch-action: none;
+        }
+        .game-wrapper {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            max-width: 450px;
+            max-height: 750px;
+        }
+        .game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #f8f9fa;
+            border: 3px solid #333;
+            overflow: hidden;
+            border-radius: 10px;
+        }
+
+        /* 关卡选择面板 */
+        .level-select-panel {
+            display: flex;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #4267B2, #1DA1F2);
+            z-index: 30;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            color: #fff;
+        }
+        .level-select-title {
+            font-size: 40px;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+        .level-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            padding: 0 30px;
+            justify-content: center;
+        }
+        .level-btn {
+            width: 70px;
+            height: 70px;
+            background: #fff;
+            border: none;
+            border-radius: 10px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .level-btn.locked {
+            background: #ccc;
+            color: #666;
+            cursor: not-allowed;
+        }
+        .level-btn:not(.locked):hover {
+            background: #1DA1F2;
+            color: #fff;
+            transform: scale(1.1);
+        }
+
+        /* 游戏内元素 */
+        .game-title {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 24px;
+            font-weight: bold;
+            color: #dc3545;
+        }
+        .dog {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 80px;
+            background: url('https://img.icons8.com/fluency/96/000000/dog.png') center/contain no-repeat;
+            z-index: 5;
+        }
+        /* 多蜂巢样式 */
+        .beehive {
+            position: absolute;
+            width: 70px;
+            height: 70px;
+            background: url('https://img.icons8.com/fluency/96/000000/beehive.png') center/contain no-repeat;
+            z-index: 5;
+        }
+        /* 地形元素（匹配截图：多层平台+空隙） */
+        .terrain-block {
+            position: absolute;
+            background: #8BC34A;
+            border-radius: 4px;
+            z-index: 4;
+        }
+        .draw-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: auto;
+        }
+        .countdown-tip {
+            position: absolute;
+            top: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 22px;
+            font-weight: bold;
+            color: #007bff;
+            z-index: 15;
+        }
+        .protect-timer {
+            position: absolute;
+            top: 140px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 20px;
+            color: #ffc107;
+            font-weight: bold;
+            z-index: 15;
+            display: none;
+        }
+        .game-result {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 40px;
+            font-weight: bold;
+            color: #dc3545;
+            z-index: 20;
+            display: none;
+        }
+        /* 新增下一关按钮样式，调整三个按钮布局 */
+        .restart-btn, .back-level-btn, .next-level-btn {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            font-size: 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            z-index: 20;
+            display: none;
+        }
+        .restart-btn {
+            top: 60%;
+            background: #28a745;
+            color: #fff;
+        }
+        .next-level-btn {
+            top: 67%;
+            background: #ff9800;
+            color: #fff;
+        }
+        .back-level-btn {
+            top: 74%;
+            background: #007bff;
+            color: #fff;
+        }
+        .bee {
+            position: absolute;
+            width: 25px;
+            height: 25px;
+            background: url('https://img.icons8.com/fluency/48/000000/bee.png') center/contain no-repeat;
+            z-index: 8;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-wrapper">
+        <div class="game-container" id="gameContainer">
+            <!-- 关卡选择面板 -->
+            <div class="level-select-panel" id="levelSelectPanel">
+                <div class="level-select-title">选择关卡</div>
+                <div class="level-buttons" id="levelButtons"></div>
+            </div>
+
+            <!-- 游戏界面 -->
+            <div class="game-title">救救狗狗</div>
+            <div class="dog" id="dog"></div>
+            <!-- 多蜂巢容器 -->
+            <div id="hiveContainer"></div>
+            <!-- 地形容器 -->
+            <div id="terrainContainer"></div>
+            <canvas class="draw-canvas" id="drawCanvas"></canvas>
+            <div class="countdown-tip" id="countdownTip">准备画线: 3秒</div>
+            <div class="protect-timer" id="protectTimer">保护时间: 4秒</div>
+            <div class="game-result" id="gameResult"></div>
+            <button class="restart-btn" id="restartBtn">重新开始</button>
+            <button class="next-level-btn" id="nextLevelBtn">下一关</button> <!-- 新增下一关按钮 -->
+            <button class="back-level-btn" id="backLevelBtn">返回关卡</button>
+        </div>
+    </div>
+
+    <script>
+        // 全局元素
+        const levelSelectPanel = document.getElementById('levelSelectPanel');
+        const levelButtons = document.getElementById('levelButtons');
+        const gameContainer = document.getElementById('gameContainer');
+        const canvas = document.getElementById('drawCanvas');
+        const ctx = canvas.getContext('2d');
+        const dog = document.getElementById('dog');
+        const hiveContainer = document.getElementById('hiveContainer');
+        const terrainContainer = document.getElementById('terrainContainer');
+        const countdownTip = document.getElementById('countdownTip');
+        const protectTimer = document.getElementById('protectTimer');
+        const gameResult = document.getElementById('gameResult');
+        const restartBtn = document.getElementById('restartBtn');
+        const nextLevelBtn = document.getElementById('nextLevelBtn'); // 新增下一关元素
+        const backLevelBtn = document.getElementById('backLevelBtn');
+
+        // 游戏状态
+        let currentLevel = 1;
+        let maxUnlockedLevel = 1; // 解锁的最高关卡
+        let isDrawing = false;
+        let linePoints = [];
+        let lineSegments = [];
+        let bees = [];
+        let gameRunning = false;
+        let prepareTime = 3; // 准备画线时间（秒，不变，保留操作窗口）
+        let protectTime = 3; // 难度再升级：保护时间从4秒缩短到3秒
+        let remainingProtectTime = 3;
+        let prepareTimer = null;
+        let protectTimerInterval = null;
+        let isProtectTimerStarted = false; // 标记保护时间是否已启动
+        let currentHives = []; // 当前关卡的蜂巢元素
+
+        // 【核心：6关终极难度配置（蜜蜂数量/速度再提升）】
+        const levelConfigs = [
+            // 关卡1：入门铺垫（难度高于原修改版关卡1）
+            { beeCount: 10, beeSpeed: 2.8, hiveCount: 1, terrain: "none" },
+            // 关卡2：单蜂巢+简单地形（难度高于原修改版关卡2）
+            { beeCount: 15, beeSpeed: 3.5, hiveCount: 1, terrain: "simple" },
+            // 关卡3：双蜂巢+中等地形（难度高于原修改版关卡3）
+            { beeCount: 22, beeSpeed: 4.2, hiveCount: 2, terrain: "medium" },
+            // 关卡4：双蜂巢+复杂地形（难度高于原修改版关卡4）
+            { beeCount: 30, beeSpeed: 4.9, hiveCount: 2, terrain: "complex" },
+            // 关卡5：三蜂巢+复杂地形（难度高于原修改版关卡5）
+            { beeCount: 38, beeSpeed: 5.5, hiveCount: 3, terrain: "complex" },
+            // 关卡6：终极挑战（难度再飙升，远超原修改版关卡6）
+            { beeCount: 45, beeSpeed: 6.2, hiveCount: 3, terrain: "ultra" }
+        ];
+
+        // 初始化画布
+        function initCanvas() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#212529';
+            ctx.lineWidth = 8;
+        }
+        initCanvas();
+        window.addEventListener('resize', initCanvas);
+
+        // 初始化关卡选择按钮（适配6关）
+        function initLevelButtons() {
+            levelButtons.innerHTML = '';
+            levelConfigs.forEach((_, idx) => {
+                const level = idx + 1;
+                const btn = document.createElement('button');
+                btn.className = `level-btn ${level > maxUnlockedLevel ? 'locked' : ''}`;
+                btn.textContent = level;
+                btn.disabled = level > maxUnlockedLevel;
+                btn.addEventListener('click', () => {
+                    currentLevel = level;
+                    startGame();
+                });
+                levelButtons.appendChild(btn);
+            });
+        }
+        initLevelButtons();
+
+        // 【地形生成升级（匹配截图：多层平台+空隙）】
+        function generateTerrain(terrainType) {
+            terrainContainer.innerHTML = '';
+            const containerRect = gameContainer.getBoundingClientRect();
+            const terrainBlocks = [];
+
+            switch(terrainType) {
+                case "simple":
+                    // 匹配截图：上层长平台+下层短平台
+                    terrainBlocks.push(
+                        { x: containerRect.width * 0.4, y: containerRect.height * 0.4, w: 200, h: 30 },
+                        { x: containerRect.width * 0.4, y: containerRect.height * 0.7, w: 200, h: 30 }
+                    );
+                    break;
+                case "medium":
+                    // 多层平台+多空隙
+                    terrainBlocks.push(
+                        { x: containerRect.width * 0.2, y: containerRect.height * 0.3, w: 250, h: 30 },
+                        { x: containerRect.width * 0.1, y: containerRect.height * 0.55, w: 180, h: 30 },
+                        { x: containerRect.width * 0.5, y: containerRect.height * 0.75, w: 180, h: 30 }
+                    );
+                    break;
+                case "complex":
+                    // 多层交错平台
+                    terrainBlocks.push(
+                        { x: containerRect.width * 0.1, y: containerRect.height * 0.35, w: 220, h: 30 },
+                        { x: containerRect.width * 0.3, y: containerRect.height * 0.5, w: 150, h: 30 },
+                        { x: containerRect.width * 0.5, y: containerRect.height * 0.65, w: 200, h: 30 },
+                        { x: containerRect.width * 0.2, y: containerRect.height * 0.8, w: 250, h: 30 }
+                    );
+                    break;
+                case "ultra":
+                    // 超复杂多层平台（匹配截图+更多层级）
+                    terrainBlocks.push(
+                        { x: containerRect.width * 0.05, y: containerRect.height * 0.25, w: 280, h: 30 },
+                        { x: containerRect.width * 0.3, y: containerRect.height * 0.4, w: 180, h: 30 },
+                        { x: containerRect.width * 0.1, y: containerRect.height * 0.55, w: 220, h: 30 },
+                        { x: containerRect.width * 0.4, y: containerRect.height * 0.7, w: 150, h: 30 },
+                        { x: containerRect.width * 0.2, y: containerRect.height * 0.85, w: 250, h: 30 }
+                    );
+                    break;
+                case "none":
+                default:
+                    return;
+            }
+
+            // 渲染地形方块
+            terrainBlocks.forEach(block => {
+                const elem = document.createElement('div');
+                elem.className = 'terrain-block';
+                elem.style.left = `${block.x}px`;
+                elem.style.top = `${block.y}px`;
+                elem.style.width = `${block.w}px`;
+                elem.style.height = `${block.h}px`;
+                terrainContainer.appendChild(elem);
+            });
+        }
+
+        // 生成蜂巢（蜂巢间距更小，蜜蜂生成更集中）
+        function generateHives(hiveCount) {
+            hiveContainer.innerHTML = '';
+            currentHives = [];
+            const containerRect = gameContainer.getBoundingClientRect();
+            const hivePositions = [];
+
+            for (let i = 0; i < hiveCount; i++) {
+                let posX, posY;
+                do {
+                    posX = Math.random() * (containerRect.width - 80) + 40;
+                    posY = Math.random() * (containerRect.height * 0.3) + 30;
+                } while (hivePositions.some(p => Math.hypot(p.x - posX, p.y - posY) < 70)); // 间距再缩小到70px
+
+                hivePositions.push({x: posX, y: posY});
+                const hiveElem = document.createElement('div');
+                hiveElem.className = 'beehive';
+                hiveElem.style.left = `${posX}px`;
+                hiveElem.style.top = `${posY}px`;
+                hiveContainer.appendChild(hiveElem);
+                currentHives.push(hiveElem);
+            }
+        }
+
+        // 开始游戏
+        function startGame() {
+            // 隐藏关卡选择面板
+            levelSelectPanel.style.display = 'none';
+            resetGame();
+            gameRunning = true;
+
+            // 生成当前关卡的地形和蜂巢
+            const config = levelConfigs[currentLevel - 1];
+            generateTerrain(config.terrain);
+            generateHives(config.hiveCount);
+
+            // 准备画线倒计时
+            countdownTip.textContent = `准备画线: ${prepareTime}秒`;
+            prepareTimer = setInterval(() => {
+                prepareTime--;
+                countdownTip.textContent = `准备画线: ${prepareTime}秒`;
+                if (prepareTime <= 0) {
+                    clearInterval(prepareTimer);
+                    countdownTip.style.display = 'none';
+                    spawnBees(); // 倒计时结束后，生成蜜蜂
+                    requestAnimationFrame(moveBees); // 倒计时结束后，启动蜜蜂移动
+                }
+            }, 1000);
+
+            // 准备期间可画线（绑定绘制事件）
+            canvas.addEventListener('mousedown', startDraw);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', endDraw);
+            canvas.addEventListener('touchstart', startDraw);
+            canvas.addEventListener('touchmove', draw);
+            canvas.addEventListener('touchend', endDraw);
+        }
+
+        // 开始画线
+        function startDraw(e) {
+            if (!gameRunning) return;
+            isDrawing = true;
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.type.includes('touch') ? e.touches[0].clientX : e.clientX) - rect.left;
+            const y = (e.type.includes('touch') ? e.touches[0].clientY : e.clientY) - rect.top;
+            linePoints = [{ x, y }];
+            lineSegments = [];
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        }
+
+        // 绘制线条
+        function draw(e) {
+            if (!isDrawing || !gameRunning) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.type.includes('touch') ? e.touches[0].clientX : e.clientX) - rect.left;
+            const y = (e.type.includes('touch') ? e.touches[0].clientY : e.clientY) - rect.top;
+            const lastPoint = linePoints[linePoints.length - 1];
+            const distance = Math.hypot(x - lastPoint.x, y - lastPoint.y);
+            if (distance > 5) {
+                linePoints.push({ x, y });
+                lineSegments.push({ p1: lastPoint, p2: { x, y } });
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            }
+        }
+
+        // 结束画线
+        function endDraw() {
+            isDrawing = false;
+            ctx.beginPath();
+        }
+
+        // 启动保护时间倒计时
+        function startProtectTimer() {
+            if (isProtectTimerStarted) return;
+            isProtectTimerStarted = true;
+            protectTimer.style.display = 'block';
+            remainingProtectTime = protectTime;
+            protectTimer.textContent = `保护时间: ${remainingProtectTime}秒`;
+
+            protectTimerInterval = setInterval(() => {
+                remainingProtectTime--;
+                protectTimer.textContent = `保护时间: ${remainingProtectTime}秒`;
+                if (remainingProtectTime <= 0) {
+                    clearInterval(protectTimerInterval);
+                    gameWin();
+                }
+            }, 1000);
+        }
+
+        // 生成蜜蜂（数量更多、速度更快）
+        function spawnBees() {
+            const config = levelConfigs[currentLevel - 1];
+            const canvasRect = canvas.getBoundingClientRect();
+
+            const beesPerHive = Math.ceil(config.beeCount / currentHives.length);
+            let totalSpawned = 0;
+
+            currentHives.forEach(hive => {
+                const hiveRect = hive.getBoundingClientRect();
+                const hiveX = hiveRect.left - canvasRect.left + hiveRect.width / 2;
+                const hiveY = hiveRect.top - canvasRect.top + hiveRect.height / 2;
+
+                for (let i = 0; i < beesPerHive && totalSpawned < config.beeCount; i++) {
+                    const bee = document.createElement('div');
+                    bee.className = 'bee';
+                    bee.style.left = `${hiveX}px`;
+                    bee.style.top = `${hiveY}px`;
+                    gameContainer.appendChild(bee);
+
+                    bees.push({
+                        elem: bee,
+                        x: hiveX,
+                        y: hiveY,
+                        speed: config.beeSpeed,
+                        targetX: Math.random() * (canvas.width - 50) + 25,
+                        targetY: Math.random() * (canvas.height - 50) + 25,
+                        hasCollidedLine: false
+                    });
+                    totalSpawned++;
+                }
+            });
+        }
+
+        // 蜜蜂移动（【核心修改1：移除地形碰撞检测，蜜蜂可穿透方块】）
+        function moveBees() {
+            if (!gameRunning) return;
+
+            bees.forEach(bee => {
+                // 目标切换更频繁（原8px → 6px）
+                const dx = bee.targetX - bee.x;
+                const dy = bee.targetY - bee.y;
+                const distance = Math.hypot(dx, dy);
+                if (distance <= 6) {
+                    bee.targetX = Math.random() * (canvas.width - 50) + 25;
+                    bee.targetY = Math.random() * (canvas.height - 50) + 25;
+                }
+
+                if (distance > 5) {
+                    const moveX = (dx / distance) * bee.speed;
+                    const moveY = (dy / distance) * bee.speed;
+                    const newX = bee.x + moveX;
+                    const newY = bee.y + moveY;
+
+                    // 仅保留线条碰撞检测，删除地形碰撞检测（蜜蜂可穿透方块）
+                    const isCollidedLine = checkLineCollision(bee.x, bee.y, newX, newY);
+
+                    if (isCollidedLine) {
+                        // 碰撞反弹
+                        bee.x -= moveX * 2;
+                        bee.y -= moveY * 2;
+
+                        // 首次碰线启动保护时间
+                        if (isCollidedLine && !bee.hasCollidedLine && !isProtectTimerStarted) {
+                            bee.hasCollidedLine = true;
+                            startProtectTimer();
+                        }
+                    } else {
+                        bee.x = newX;
+                        bee.y = newY;
+                    }
+
+                    // 更新位置
+                    bee.elem.style.left = `${bee.x}px`;
+                    bee.elem.style.top = `${bee.y}px`;
+
+                    // 检测碰狗（蜜蜂更多更快，碰狗概率大幅提升）
+                    if (checkDogCollision(bee.x, bee.y)) {
+                        gameLose();
+                        return;
+                    }
+                }
+            });
+
+            requestAnimationFrame(moveBees);
+        }
+
+        // 检测蜜蜂与线条碰撞
+        function checkLineCollision(oldX, oldY, newX, newY) {
+            if (lineSegments.length === 0) return false;
+            const beeOld = { x: oldX + 12.5, y: oldY + 12.5 };
+            const beeNew = { x: newX + 12.5, y: newY + 12.5 };
+            for (const seg of lineSegments) {
+                if (lineIntersect(beeOld, beeNew, seg.p1, seg.p2)) return true;
+            }
+            return false;
+        }
+
+        // 【删除地形碰撞检测函数，或保留函数但内部直接返回false（兼容代码结构）】
+        function checkTerrainCollision(x, y) {
+            return false; // 直接返回false，蜜蜂可穿透所有地形方块
+        }
+
+        // 检测蜜蜂碰狗
+        function checkDogCollision(beeX, beeY) {
+            const dogRect = dog.getBoundingClientRect();
+            const canvasRect = canvas.getBoundingClientRect();
+            const dogBounds = {
+                left: dogRect.left - canvasRect.left,
+                top: dogRect.top - canvasRect.top,
+                right: (dogRect.left - canvasRect.left) + dogRect.width,
+                bottom: (dogRect.top - canvasRect.top) + dogRect.height
+            };
+            const beeBounds = {
+                left: beeX, top: beeY,
+                right: beeX + 25, bottom: beeY + 25
+            };
+            return (
+                beeBounds.right > dogBounds.left &&
+                beeBounds.left < dogBounds.right &&
+                beeBounds.bottom > dogBounds.top &&
+                beeBounds.top < dogBounds.bottom
+            );
+        }
+
+        // 线段相交检测
+        function lineIntersect(p1, p2, p3, p4) {
+            const denom = (p4.y - p3.y) * (p2.x - p1.x) - (p4.x - p3.x) * (p2.y - p1.y);
+            if (denom === 0) return false;
+            const ua = ((p4.x - p3.x) * (p1.y - p3.y) - (p4.y - p3.y) * (p1.x - p3.x)) / denom;
+            const ub = ((p2.x - p1.x) * (p1.y - p3.y) - (p2.y - p1.y) * (p1.x - p3.x)) / denom;
+            return ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1;
+        }
+
+        // 【核心修改2：游戏胜利函数升级，显示下一关按钮】
+        function gameWin() {
+            gameRunning = false;
+            gameResult.textContent = '游戏胜利!';
+            gameResult.style.color = '#28a745';
+            gameResult.style.display = 'block';
+            restartBtn.style.display = 'block';
+            backLevelBtn.style.display = 'block';
+
+            // 解锁下一关
+            if (currentLevel === maxUnlockedLevel && currentLevel < levelConfigs.length) {
+                maxUnlockedLevel++;
+                initLevelButtons();
+            }
+
+            // 判断是否显示下一关按钮：非最后一关则显示，最后一关隐藏
+            if (currentLevel < levelConfigs.length) {
+                nextLevelBtn.style.display = 'block';
+            } else {
+                nextLevelBtn.style.display = 'none'; // 最后一关胜利后不显示下一关
+            }
+        }
+
+        // 游戏失败
+        function gameLose() {
+            gameRunning = false;
+            clearInterval(protectTimerInterval);
+            gameResult.textContent = '游戏失败!';
+            gameResult.style.color = '#dc3545';
+            gameResult.style.display = 'block';
+            restartBtn.style.display = 'block';
+            backLevelBtn.style.display = 'block';
+            nextLevelBtn.style.display = 'none'; // 失败后不显示下一关
+        }
+
+        // 重置游戏
+        function resetGame() {
+            clearInterval(prepareTimer);
+            clearInterval(protectTimerInterval);
+            prepareTime = 3;
+            protectTime = 3; // 重置为3秒保护时间
+            isProtectTimerStarted = false;
+            // 清空画布/蜜蜂/地形/蜂巢
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            linePoints = [];
+            lineSegments = [];
+            bees.forEach(bee => bee.elem.remove());
+            bees = [];
+            terrainContainer.innerHTML = '';
+            hiveContainer.innerHTML = '';
+            currentHives = [];
+            // 重置UI
+            countdownTip.style.display = 'block';
+            protectTimer.style.display = 'none';
+            gameResult.style.display = 'none';
+            restartBtn.style.display = 'none';
+            nextLevelBtn.style.display = 'none'; // 重置时隐藏下一关
+            backLevelBtn.style.display = 'none';
+        }
+
+        // 重新开始当前关卡
+        restartBtn.addEventListener('click', () => {
+            startGame();
+        });
+
+        // 【核心修改3：下一关按钮点击事件】
+        nextLevelBtn.addEventListener('click', () => {
+            // 只有当前关卡不是最后一关时，才能进入下一关
+            if (currentLevel < levelConfigs.length) {
+                currentLevel++;
+                startGame(); // 启动下一关游戏
+            }
+        });
+
+        // 返回关卡选择
+        backLevelBtn.addEventListener('click', () => {
+            levelSelectPanel.style.display = 'flex';
+        });
+    </script>
+</body>
+</html>
